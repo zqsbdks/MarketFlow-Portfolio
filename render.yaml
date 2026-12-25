@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: marketflow-portfolio
+    runtime: docker
+    dockerfilePath: ./Dockerfile.demo
+    plan: free
+    region: singapore
+    healthCheckPath: /health/live
+    envVars:
+      - key: APP_SECRET_KEY
+        generateValue: true

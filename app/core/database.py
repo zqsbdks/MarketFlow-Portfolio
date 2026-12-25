@@ -4,8 +4,11 @@
 Alembic 迁移管理，业务代码不应直接创建新的 Engine。
 """
 
+import json
 from collections.abc import AsyncIterator
+from datetime import datetime
 
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
@@ -29,6 +32,26 @@ if not ASYNC_DATABASE_URL.startswith("sqlite"):
 
 # Engine 在整个进程中共享，由 lifespan 在应用关闭时统一 dispose。
 async_engine = create_async_engine(ASYNC_DATABASE_URL, **engine_options)
+
+if ASYNC_DATABASE_URL.startswith("sqlite"):
+
+    @event.listens_for(async_engine.sync_engine, "connect")
+    def _register_sqlite_mysql_compat(connection, _record) -> None:
+        # 仅在 SQLite 轻量演示/测试模式下注册 MySQL 函数兼容层；生产 MySQL 完全不受影响。
+        connection.create_function(
+            "json_contains",
+            2,
+            lambda document, value: (
+                int(json.loads(value) in (json.loads(document) or [])) if document else 0
+            ),
+        )
+
+        def _sqlite_date_format(value: str | None, fmt: str | None) -> str | None:
+            if not value or not fmt:
+                return None
+            return datetime.fromisoformat(str(value).replace("Z", "+00:00")).strftime(fmt)
+
+        connection.create_function("date_format", 2, _sqlite_date_format)
 
 
 class MarketFlowSession(AsyncSession):

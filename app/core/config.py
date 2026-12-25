@@ -64,6 +64,8 @@ class Settings(BaseSettings):
     # Web 进程可关闭调度器，由单独的 scheduler 服务运行，避免多 worker 重复执行。
     run_scheduler: bool = False
     ai_key_encryption_key: str | None = None
+    # 可选静态前端目录（单容器在线演示环境使用；默认 None 保持纯 API 模式）。
+    serve_frontend_dir: str | None = None
 
     # default_factory 确保不同 Settings 实例不会共享同一个可变列表。
     cors_origins: list[str] = Field(default_factory=default_cors_origins)

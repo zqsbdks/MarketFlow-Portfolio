@@ -4,7 +4,11 @@
 用于确认服务是否成功启动。
 """
 
-from fastapi import FastAPI
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
 from app.core.exceptions import create_exception_response, register_exception_handlers
@@ -44,11 +48,18 @@ def create_app() -> FastAPI:
     # 所有业务路由统一带上版本前缀，例如 /api/v1/users。
     application.include_router(api_router, prefix=settings.api_v1_prefix)  # 挂载业务接口。
 
-    @application.get("/", response_model=ResponseModel[dict[str, str]])
-    async def read_root() -> ResponseModel[dict[str, str]]:
-        """返回基础欢迎信息，用于人工确认服务已经启动。"""
+    frontend_dir = (
+        Path(settings.serve_frontend_dir).resolve() if settings.serve_frontend_dir else None
+    )
+    has_frontend = bool(frontend_dir and (frontend_dir / "index.html").is_file())
 
-        return ResponseModel(data={"message": "Hello World"})
+    if not has_frontend:
+
+        @application.get("/", response_model=ResponseModel[dict[str, str]])
+        async def read_root() -> ResponseModel[dict[str, str]]:
+            """返回基础欢迎信息，用于人工确认服务已经启动。"""
+
+            return ResponseModel(data={"message": "Hello World"})
 
     @application.get("/health/live", response_model=ResponseModel[dict[str, str]])
     async def health_live() -> ResponseModel[dict[str, str]]:
@@ -74,6 +85,26 @@ def create_app() -> FastAPI:
                 error_data=report,  # 附上各依赖的检查结果。
             )
         return ResponseModel(data=report)  # 检查通过，使用统一的成功响应结构。
+
+    if has_frontend and frontend_dir is not None:
+        assets_dir = frontend_dir / "assets"
+        if assets_dir.is_dir():
+            application.mount(
+                "/assets",
+                StaticFiles(directory=str(assets_dir)),
+                name="frontend-assets",
+            )
+
+        index_html = frontend_dir / "index.html"
+
+        @application.get("/{full_path:path}", include_in_schema=False)
+        async def serve_spa(full_path: str):
+            if full_path.startswith("api/"):
+                raise HTTPException(status_code=404, detail="Not Found")
+            candidate = (frontend_dir / full_path).resolve()
+            if full_path and candidate.is_file() and frontend_dir in candidate.parents:
+                return FileResponse(candidate)
+            return FileResponse(index_html)
 
     return application  # 把组装好的应用对象交给调用者。
 
