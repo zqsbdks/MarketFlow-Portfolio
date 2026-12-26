@@ -5,10 +5,10 @@ __pycache__
 .pytest_cache
 .mypy_cache
 .ruff_cache
-frontend
+frontend/node_modules
+frontend/dist
 tests
 docs
-scripts
 .env
 .env.*
 *.log
